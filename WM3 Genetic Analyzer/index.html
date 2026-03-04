@@ -1,0 +1,569 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>STR DNA Profile Comparator</title>
+
+  <style>
+    :root{
+      --panel-bg: rgba(0,0,0,0.72);
+      --panel-border: rgba(255,255,255,0.14);
+      --text: rgba(255,255,255,0.92);
+      --muted: rgba(255,255,255,0.72);
+      --accent: rgba(46, 175, 255, 0.9);
+      --danger: rgba(220, 60, 60, 0.9);
+      --good: rgba(60, 220, 160, 0.9);
+      --warn: rgba(255, 200, 70, 0.95);
+    }
+
+    *{ box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+
+    /* Fullscreen background video layer */
+    .bg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      overflow: hidden;
+      background: #000;
+    }
+    .bg iframe{
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+
+    /* Foreground UI */
+    .ui {
+      position: relative;
+      z-index: 2;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 24px 16px 28px;
+      color: var(--text);
+    }
+
+    .panel {
+      width: min(980px, 96vw);
+      background: var(--panel-bg);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      box-shadow: 0 14px 40px rgba(0,0,0,0.55);
+      padding: 18px 18px 14px;
+      backdrop-filter: blur(8px);
+    }
+
+    .title {
+      text-align: center;
+      font-weight: 700;
+      font-size: clamp(18px, 2.2vw, 26px);
+      margin: 0 0 6px;
+      letter-spacing: 0.2px;
+    }
+    .subtitle{
+      text-align: center;
+      margin: 0 0 14px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .inputs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      align-items: end;
+    }
+    @media (max-width: 720px){
+      .inputs { grid-template-columns: 1fr; }
+    }
+
+    label{
+      display:block;
+      font-size: 12.5px;
+      color: var(--muted);
+      margin: 0 0 6px;
+    }
+    input[type="text"]{
+      width: 100%;
+      padding: 12px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(0,0,0,0.6);
+      color: var(--text);
+      font-size: 16px;
+      outline: none;
+    }
+    input[type="text"]::placeholder{
+      color: rgba(255,255,255,0.45);
+    }
+    input[type="text"]:focus{
+      border-color: rgba(46,175,255,0.55);
+      box-shadow: 0 0 0 4px rgba(46,175,255,0.12);
+    }
+
+    .buttons {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      margin-top: 12px;
+      flex-wrap: wrap;
+    }
+    button{
+      padding: 10px 14px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(0,0,0,0.55);
+      color: var(--text);
+      font-weight: 650;
+      cursor: pointer;
+      transition: transform 0.05s ease, background 0.2s ease;
+    }
+    button:hover{ background: rgba(255,255,255,0.08); }
+    button:active{ transform: translateY(1px); }
+
+    .btn-load{
+      border-color: rgba(46,175,255,0.35);
+      box-shadow: 0 0 0 0 rgba(46,175,255,0);
+    }
+    .btn-analyze{
+      border-color: rgba(255,200,70,0.35);
+    }
+    .btn-clear{
+      border-color: rgba(220,60,60,0.35);
+    }
+
+    .status {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.14);
+      background: rgba(0,0,0,0.55);
+      color: var(--muted);
+      font-size: 14px;
+      min-height: 40px;
+      display:flex;
+      align-items:center;
+      gap: 10px;
+    }
+    .status.good{ border-color: rgba(60,220,160,0.35); color: rgba(220,255,245,0.92); }
+    .status.bad{ border-color: rgba(220,60,60,0.35); color: rgba(255,230,230,0.92); }
+    .status.warn{ border-color: rgba(255,200,70,0.35); color: rgba(255,245,220,0.92); }
+
+    /* Profile display area */
+    .profilesWrap{
+      width: min(1200px, 96vw);
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      align-items: start;
+    }
+    @media (max-width: 920px){
+      .profilesWrap{ grid-template-columns: 1fr; }
+    }
+
+    .profileCard{
+      background: rgba(0,0,0,0.64);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 14px;
+      padding: 10px;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
+      min-height: 240px;
+    }
+
+    .profileHeader{
+      display:flex;
+      justify-content: space-between;
+      align-items: baseline;
+      padding: 2px 6px 8px;
+      gap: 10px;
+    }
+    .profileTitle{
+      font-weight: 750;
+      letter-spacing: 0.2px;
+    }
+    .profileId{
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .imgStage{
+      width: 100%;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.12);
+      background: rgba(0,0,0,0.35);
+      overflow: hidden;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: 8px;
+    }
+
+    /* IMPORTANT: images are hidden by default, so nothing "broken" shows on page load */
+    .imgStage img{
+      display: none;
+      width: 100%;
+      height: auto;
+      max-height: min(64vh, 720px);
+      object-fit: contain;
+    }
+
+    .placeholder{
+      color: rgba(255,255,255,0.55);
+      font-size: 13px;
+      padding: 14px;
+      text-align: center;
+      line-height: 1.35;
+    }
+
+    /* Popup modal for note */
+    .modalOverlay{
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.55);
+    }
+    .modal{
+      position: relative;
+      width: min(900px, 94vw);
+      max-height: 90vh;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding: 14px;
+    }
+    .modal img{
+      width: 100%;
+      height: auto;
+      max-height: 86vh;
+      object-fit: contain;
+      /* keeps transparency visible */
+      background: transparent;
+      border-radius: 8px;
+      box-shadow: 0 18px 60px rgba(0,0,0,0.6);
+    }
+    .modalClose{
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(0,0,0,0.55);
+      color: rgba(255,255,255,0.92);
+      font-size: 22px;
+      cursor: pointer;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+    }
+    .modalClose:hover{ background: rgba(255,255,255,0.08); }
+
+    .hint {
+      margin-top: 10px;
+      text-align: center;
+      color: rgba(255,255,255,0.55);
+      font-size: 12.5px;
+    }
+  </style>
+</head>
+
+<body>
+  <!-- Background -->
+  <div class="bg" aria-hidden="true">
+    <iframe
+      src="https://videosuite-player.vercel.app/?hash=6817e1244b6e1&amp;apiUrl=https://videosuite.app&amp;analyticsUrl=https://api.vidanalytics.io&amp;appEnv=live"
+      allow="autoplay; fullscreen"
+      referrerpolicy="no-referrer"
+    ></iframe>
+  </div>
+
+  <!-- Foreground UI -->
+  <div class="ui">
+    <div class="panel">
+      <h1 class="title">Enter two evidence IDs to load STR DNA profiles for comparison.</h1>
+      <p class="subtitle">Type the ID numbers exactly as recorded in your evidence log.</p>
+
+      <div class="inputs">
+        <div>
+          <label for="idA">Sample A: Evidence ID</label>
+          <input id="idA" type="text" inputmode="numeric" placeholder="Example: 00690" autocomplete="off" />
+        </div>
+        <div>
+          <label for="idB">Sample B: Evidence ID</label>
+          <input id="idB" type="text" inputmode="numeric" placeholder="Example: 00066" autocomplete="off" />
+        </div>
+      </div>
+
+      <div class="buttons">
+        <button class="btn-load" id="btnLoad" type="button">Load Profiles</button>
+        <button class="btn-analyze" id="btnAnalyze" type="button">Analyze</button>
+        <button class="btn-clear" id="btnClear" type="button">Clear</button>
+      </div>
+
+      <div id="status" class="status">
+        Ready. Load two profiles, then click Analyze to interpret the comparison.
+      </div>
+
+      <div class="hint">Tip: Clear removes profiles, the analysis message, and any note popup.</div>
+    </div>
+
+    <!-- Profiles -->
+    <div class="profilesWrap" aria-live="polite">
+      <div class="profileCard">
+        <div class="profileHeader">
+          <div class="profileTitle">Profile A</div>
+          <div class="profileId" id="labelA">No ID loaded</div>
+        </div>
+        <div class="imgStage">
+          <img id="imgA" alt="" />
+          <div id="phA" class="placeholder">No profile loaded yet.<br/>Enter an evidence ID and click <b>Load Profiles</b>.</div>
+        </div>
+      </div>
+
+      <div class="profileCard">
+        <div class="profileHeader">
+          <div class="profileTitle">Profile B</div>
+          <div class="profileId" id="labelB">No ID loaded</div>
+        </div>
+        <div class="imgStage">
+          <img id="imgB" alt="" />
+          <div id="phB" class="placeholder">No profile loaded yet.<br/>Enter an evidence ID and click <b>Load Profiles</b>.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Note Popup -->
+  <div class="modalOverlay" id="noteOverlay" role="dialog" aria-modal="true" aria-label="Investigation Note">
+    <div class="modal">
+      <button class="modalClose" id="noteClose" type="button" aria-label="Close note">×</button>
+      <img id="noteImg" src="assets/stumps-dna-message.png" alt="Investigation note" />
+    </div>
+  </div>
+
+  <script>
+    // === CONFIG ===
+    const PROFILE_PATH = "assets/profiles/";  // where electropherograms live
+    const PROFILE_EXT  = ".png";              // change to ".jpg" if needed
+
+    // Only these pairs are considered "significant match / cannot exclude"
+    const MATCH_PAIRS = new Set([
+      normalizePair("08987", "66786"),
+      normalizePair("58763", "48765")
+    ]);
+
+    // Pairs that trigger a note popup (either order) and which image to show
+    const NOTE_IMAGES = new Map([
+      [normalizePair("48765", "58763"), "assets/stumps-dna-message.png"],
+      [normalizePair("08987", "66786"), "assets/Last-Message-from-stump.png"]
+    ]);
+// === ELEMENTS ===
+    const idA = document.getElementById("idA");
+    const idB = document.getElementById("idB");
+
+    const btnLoad = document.getElementById("btnLoad");
+    const btnAnalyze = document.getElementById("btnAnalyze");
+    const btnClear = document.getElementById("btnClear");
+
+    const imgA = document.getElementById("imgA");
+    const imgB = document.getElementById("imgB");
+    const phA = document.getElementById("phA");
+    const phB = document.getElementById("phB");
+    const labelA = document.getElementById("labelA");
+    const labelB = document.getElementById("labelB");
+    const status = document.getElementById("status");
+
+    const noteOverlay = document.getElementById("noteOverlay");
+    const noteClose = document.getElementById("noteClose");
+    const noteImg = document.getElementById("noteImg");
+// === STATE ===
+    let loadedA = "";
+    let loadedB = "";
+    let loadOkA = false;
+    let loadOkB = false;
+
+    // === HELPERS ===
+    function cleanId(v){
+      return String(v || "")
+        .trim()
+        .replace(/\s+/g, "")
+        .replace(/[^\d]/g, ""); // digits only
+    }
+
+    function normalizePair(a,b){
+      const x = cleanId(a);
+      const y = cleanId(b);
+      return [x,y].sort().join("|");
+    }
+
+    function setStatus(msg, kind){
+      status.classList.remove("good","bad","warn");
+      if (kind) status.classList.add(kind);
+      status.textContent = msg;
+    }
+
+    function hideNote(){
+      noteOverlay.style.display = "none";
+    }
+
+    function showNote(src){
+      if (src){
+        noteImg.src = src;
+      }
+      noteOverlay.style.display = "flex";
+    }
+function resetImages(){
+      // remove src so the browser doesn't try to load anything on its own
+      imgA.style.display = "none";
+      imgB.style.display = "none";
+      imgA.removeAttribute("src");
+      imgB.removeAttribute("src");
+      phA.style.display = "block";
+      phB.style.display = "block";
+      labelA.textContent = "No ID loaded";
+      labelB.textContent = "No ID loaded";
+      loadedA = "";
+      loadedB = "";
+      loadOkA = false;
+      loadOkB = false;
+    }
+
+    function loadOne(imgEl, phEl, labelEl, id){
+      return new Promise((resolve) => {
+        // ensure placeholder shows while loading
+        imgEl.style.display = "none";
+        phEl.style.display = "block";
+        labelEl.textContent = id ? `Evidence ID: ${id}` : "No ID loaded";
+
+        if (!id){
+          resolve(false);
+          return;
+        }
+
+        const src = PROFILE_PATH + id + PROFILE_EXT;
+
+        // attach handlers BEFORE setting src
+        imgEl.onload = () => {
+          phEl.style.display = "none";
+          imgEl.style.display = "block";
+          resolve(true);
+        };
+
+        imgEl.onerror = () => {
+          // Keep hidden, show a generic message (no valid list revealed)
+          phEl.innerHTML = "Profile not found.<br/>Check the evidence ID and try again.";
+          phEl.style.display = "block";
+          imgEl.style.display = "none";
+          imgEl.removeAttribute("src");
+          resolve(false);
+        };
+
+        imgEl.src = src;
+      });
+    }
+
+    function canAnalyze(){
+      return loadOkA && loadOkB && loadedA && loadedB;
+    }
+
+    // === EVENTS ===
+    window.addEventListener("DOMContentLoaded", () => {
+      // IMPORTANT: prevents those weird “broken boxes” before input
+      resetImages();
+      hideNote();
+      setStatus("Ready. Load two profiles, then click Analyze to interpret the comparison.");
+    });
+
+    btnLoad.addEventListener("click", async () => {
+      hideNote();
+
+      loadedA = cleanId(idA.value);
+      loadedB = cleanId(idB.value);
+
+      if (!loadedA || !loadedB){
+        setStatus("Enter two evidence IDs before loading profiles.", "warn");
+        return;
+      }
+
+      setStatus("Loading profiles…", null);
+
+      loadOkA = await loadOne(imgA, phA, labelA, loadedA);
+      loadOkB = await loadOne(imgB, phB, labelB, loadedB);
+
+      if (loadOkA && loadOkB){
+        setStatus("Profiles loaded. Click Analyze to interpret the comparison.", "good");
+      } else {
+        setStatus("One or both profiles could not be loaded. Verify the evidence IDs and try again.", "bad");
+      }
+    });
+
+    btnAnalyze.addEventListener("click", () => {
+      hideNote();
+
+      loadedA = cleanId(idA.value);
+      loadedB = cleanId(idB.value);
+
+      if (!canAnalyze()){
+        setStatus("Load two valid profiles before analyzing.", "warn");
+        return;
+      }
+
+      const pair = normalizePair(loadedA, loadedB);
+
+      // show note for specific profile pairs
+      const noteSrc = NOTE_IMAGES.get(pair);
+      if (noteSrc){
+        showNote(noteSrc);
+      }
+// Interpretation logic
+      if (MATCH_PAIRS.has(pair)){
+        setStatus(
+          "Result: CONSISTENT at tested STR loci. The two samples cannot be excluded as coming from the same source (major alleles align).",
+          "good"
+        );
+      } else {
+        setStatus(
+          "Result: NOT CONSISTENT at tested STR loci. The samples can be excluded as originating from the same source (insufficient allele agreement).",
+          "bad"
+        );
+      }
+    });
+
+    btnClear.addEventListener("click", () => {
+      idA.value = "";
+      idB.value = "";
+      resetImages();
+      hideNote();
+      setStatus("Cleared. Enter two evidence IDs to begin.", null);
+    });
+
+    // Note close behavior
+    noteClose.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      hideNote();
+    });
+
+    // Click outside the note closes it too
+    noteOverlay.addEventListener("click", (e) => {
+      if (e.target === noteOverlay) hideNote();
+    });
+
+    // Escape key closes note
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") hideNote();
+    });
+  </script>
+</body>
+</html>
